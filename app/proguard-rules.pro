@@ -1,0 +1,2 @@
+-keep class com.nexus.core.** { *; }
+-keep class com.nexus.studio.data.** { *; }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nexus_bg">#0F1115</color>
+    <color name="nexus_panel">#171A21</color>
+    <color name="nexus_panel_alt">#1F232D</color>
+    <color name="nexus_accent">#3DDC97</color>
+    <color name="nexus_accent_dim">#2AA874</color>
+    <color name="nexus_text">#E8EAED</color>
+    <color name="nexus_text_dim">#9AA0A6</color>
+</resources>
