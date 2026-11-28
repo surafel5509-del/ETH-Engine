@@ -75,7 +75,7 @@ class GlViewportView(context: Context) : TextureView(context), TextureView.Surfa
         return true
     }
 
-    override fun onSurfaceTextureRefresh(surface: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
 
     private fun startGlThread(surface: SurfaceTexture, width: Int, height: Int) {
         val r = renderer ?: return
@@ -126,7 +126,7 @@ class GlViewportView(context: Context) : TextureView(context), TextureView.Surfa
                 check(EGL14.eglInitialize(display, ver, 0, ver, 1)) { "eglInitialize failed" }
 
                 val configAttribs = intArrayOf(
-                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES3_BIT,
+                    EGL14.EGL_RENDERABLE_TYPE, 0x00000040,  // EGL_OPENGL_ES3_BIT (EGL 1.5)
                     EGL14.EGL_RED_SIZE, 8,
                     EGL14.EGL_GREEN_SIZE, 8,
                     EGL14.EGL_BLUE_SIZE, 8,
@@ -159,7 +159,7 @@ class GlViewportView(context: Context) : TextureView(context), TextureView.Surfa
                 renderer.onSurfaceChanged(w, h)
 
                 while (running) {
-                    synchronized(lock) {
+                    val shouldDraw = synchronized(lock) {
                         while (running && !frameRequested) {
                             try {
                                 lock.wait(33)
@@ -167,16 +167,21 @@ class GlViewportView(context: Context) : TextureView(context), TextureView.Surfa
                                 // fall through to re-check the loop condition
                             }
                         }
-                        if (!running) break
-                        frameRequested = false
-                        if (sizeChanged) {
-                            w = pendingWidth.coerceAtLeast(1)
-                            h = pendingHeight.coerceAtLeast(1)
-                            sizeChanged = false
-                            surface.setDefaultBufferSize(w, h)
-                            renderer.onSurfaceChanged(w, h)
+                        if (!running) {
+                            false
+                        } else {
+                            frameRequested = false
+                            if (sizeChanged) {
+                                w = pendingWidth.coerceAtLeast(1)
+                                h = pendingHeight.coerceAtLeast(1)
+                                sizeChanged = false
+                                surface.setDefaultBufferSize(w, h)
+                                renderer.onSurfaceChanged(w, h)
+                            }
+                            true
                         }
                     }
+                    if (!shouldDraw) break
                     renderer.onDrawFrame()
                     EGL14.eglSwapBuffers(display, eglSurface)
                 }
