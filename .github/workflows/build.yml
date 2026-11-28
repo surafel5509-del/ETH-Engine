@@ -56,18 +56,24 @@ jobs:
           echo "gradle exit code: $code"
           if [ "$code" -ne 0 ]; then
             WORK=$(mktemp -d)
-            EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
             CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
+            EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
             (cd "$WORK"
-             unzip -q -o "$EXT" classes.jar && mv classes.jar ext-classes.jar
              unzip -q -o "$CORE" classes.jar && mv classes.jar core-classes.jar
-             echo "LIST-EXT:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep -E "/(Add|Search|MoreVert|Edit|Share|Delete|Settings|Info|KeyboardArrowRight|PlayArrow|Lock|VisibilityOff|ContentCopy|Edit)Kt\.class"
-             echo "LIST-CORE:"
-             unzip -l core-classes.jar | awk '{print $4}' | grep Kt
+             unzip -q -o "$EXT" classes.jar && mv classes.jar ext-classes.jar
+             echo "CORE-LISTING:"
+             unzip -l core-classes.jar | awk '{print $4}' | grep -v '^$' | grep -v Archive | grep -v Length
+             echo "CORE-Icons:"
+             javap -p -cp core-classes.jar androidx.compose.material.icons.Icons
+             echo "CORE-IconsFilled:"
+             javap -p -cp core-classes.jar 'androidx.compose.material.icons.Icons$Filled'
+             echo "EXT-first-20-filled:"
+             unzip -l ext-classes.jar | awk '{print $4}' | grep "filled/" | sort | head -20
+             echo "EXT-Add-search:"
+             unzip -l ext-classes.jar | awk '{print $4}' | grep -iE "filled/(Add|Search|Share|Delete|Settings|Edit|MoreVert|Info)" | head -20
             ) > /tmp/icondiag.log 2>&1
             i=0
-            fold -w 1100 /tmp/icondiag.log | head -13 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            fold -w 1100 /tmp/icondiag.log | head -18 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && { i=$((i+1)); echo "::error::diag[$i]=$line"; }
             done
             cat /tmp/build.log > /tmp/build-failure.txt
