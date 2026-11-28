@@ -55,7 +55,6 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "gradle exit code: $code"
           if [ "$code" -ne 0 ]; then
-            # NOTE: annotations are the only channel back to the dev sandbox (log download is blocked).
             WORK=$(mktemp -d)
             CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
             EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
@@ -69,16 +68,16 @@ jobs:
              for CP in material-icons-core-*-classes.jar material-icons-extended-*-classes.jar; do
                [ -f "$CP" ] || continue
                echo "JAR=$CP"
-               echo "DEFAULT: $(javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | tr -d '\n' | sed 's/  */ /g')"
+               echo "-- icons-related top-level entries (first 25):"
+               unzip -l "$CP" | awk '{print $4}' | grep -oE "material/icons/[A-Za-z0-9_/]+\.class" | sed 's#material/icons/##' | sort | head -25
+               echo "-- fullscreen-like entries:"
+               unzip -l "$CP" | awk '{print $4}' | grep -iE "fullscreen|centerfocus|chevronleft|chevronright|fileupload|settings|Default\.class|Filled\.class" | head -15
+               echo "-- plain Icons class javap:"
+               javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | tr -d '\n'
                echo
-               echo "FILLED: $(javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | tr -d '\n' | sed 's/  */ /g')"
-               echo
-             done
-             echo "ERRORS:"
-             grep -E "^e: " /tmp/build.log | head -20
-            ) > /tmp/icondiag.log 2>&1
+             done) > /tmp/icondiag.log 2>&1
             i=0
-            fold -w 1200 /tmp/icondiag.log | head -8 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            fold -w 1100 /tmp/icondiag.log | head -14 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && { i=$((i+1)); echo "::error::diag[$i]=$line"; }
             done
             cat /tmp/build.log > /tmp/build-failure.txt
