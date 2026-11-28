@@ -8,14 +8,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import androidx.compose.ui.test.ExperimentalComposeUiTestApi
 
 /**
  * Launch smoke test: boots the real Application + MainActivity and composes the
  * browser screen under Robolectric. Fails if startup regresses (theme, Room,
  * DataStore, navigation, missing icon imports, ...).
  */
-@OptIn(ExperimentalComposeUiTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 class StartupSmokeTest {
 
