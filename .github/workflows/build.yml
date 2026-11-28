@@ -52,8 +52,12 @@ jobs:
         run: |
           set +e
           gradle :app:dependencies --configuration debugCompileClasspath --console=plain > /tmp/deps.log 2>&1
-          CORE=$(find ~/.gradle/caches/modules-2 -name "material-icons-core-*.aar" 2>/dev/null | head -1)
-          EXT=$(find ~/.gradle/caches/modules-2 -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
+          echo "::error::deps-exit=$?"
+          tail -8 /tmp/deps.log | while IFS= read -r l; do echo "::error::deps: $l"; done
+          echo "::error::icons-files-found:"
+          find ~/.gradle -iname "*material-icons*" \( -name "*.aar" -o -name "*.jar" \) 2>/dev/null | head -20 | while IFS= read -r l; do echo "::error::found: $l"; done
+          CORE=$(find ~/.gradle -name "material-icons-core-*.aar" 2>/dev/null | head -1)
+          EXT=$(find ~/.gradle -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
           echo "::error::core=${CORE:-NOT_FOUND} ext=${EXT:-NOT_FOUND}"
           WORK=$(mktemp -d)
           [ -n "$CORE" ] && cp "$CORE" "$WORK/core.aar"
