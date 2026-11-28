@@ -7,6 +7,9 @@ viewport.
 
 > **Status: work in progress.** Feature code is broad, but see
 > [Verification status](#verification-status) before trusting any build output.
+> Notably: the Android build, APK and app launch are now real (CI + a physical
+> phone); the GL viewport was recently re-hosted in a `TextureView` and is
+> awaiting confirmation on the device that found the bug.
 
 ## Features
 
@@ -93,12 +96,13 @@ Be honest about what has been proven vs. what merely looks plausible:
 | Layer | Status |
 |---|---|
 | `core` (engine) | Compiles, and **143/143 checks pass** in `TestMain.kt` (math, mesh ops, primitives, sculpting, rigging/skinning, animation, physics, particles, lighting, camera, IO round-trips, asset library, serialization, BVH ray/region queries incl. brute-force equivalence). |
-| `app` (Android) | Compiles under a **hand-written stub of the Android/Compose API surface** used by the code (this dev sandbox has no Android SDK). Zero compile errors. **It has never been compiled against the real Android SDK, never run on a device/emulator, and no APK has ever been produced.** Room/kapt annotation processing, DataStore, MediaCodec video export and the GLES3 render path are unverified at runtime. |
-| Gradle wrapper | Not exercised here; builds above assume a working Android toolchain. |
+| `app` (Android) | **Built against the real Android SDK in CI** (`assembleDebug`, `:core:test` + `:app:testDebugUnitTest` gated). A debug APK is published as the `nexus3dstudio-debug-apk` workflow artifact on every push to `arena/e741686b-eth-engine`. **The app has been installed and launched on a physical phone** (2026-11-28): it starts, the project loads, scene objects (cube, camera, sun) are live and editable in the side panel, and export/capture paths exist — but the first device run showed a broken editor layout (top bar and tool rail composited black; GL viewport showed only its clear colour) that could not reproduce anywhere but that device. The fix (commit `32cad83`) re-hosts the GL viewport in a `TextureView` instead of a punched `GLSurfaceView` surface, fills the side panel to full height, gives small windows a proportional panel width, and adds an on-device GL diagnostics overlay (tool rail "i" button: renderer string, frame/draw counts, last frame error). **Device confirmation of that fix is pending — treat the current APK as unverified until re-tested.** Room/kapt annotation processing, DataStore, MediaCodec video export and the GLES3 render path remain unverified at runtime. |
+| Gradle wrapper | Not exercised here; CI uses a downloaded Gradle 8.9 with the Android SDK preinstalled on the runner. |
 
-Before shipping: open in Android Studio with a real SDK, fix whatever the real
-Compose/material3/room-compiler toolchain reports, then test on-device. The stubs prove
-type-consistency of call sites, not API-semantic correctness or runtime behavior.
+Before trusting a build: download the latest `nexus3dstudio-debug-apk` artifact from the
+`build-apk` workflow run and install it (uninstall any older build first). If the viewport
+is still blank, enable the tool rail "i" overlay and report what it shows (renderer string,
+frame/draw counts, last frame error).
 
 ## License
 
