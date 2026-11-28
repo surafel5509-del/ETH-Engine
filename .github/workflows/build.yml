@@ -48,6 +48,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Run unit + launch smoke tests
+        run: |
+          set +e
+          gradle :core:test :app:testDebugUnitTest --no-daemon --console=plain 2>&1 | tee /tmp/test.log
+          code=${PIPESTATUS[0]}
+          echo "gradle test exit code: $code"
+          if [ "$code" -ne 0 ]; then
+            grep -E "(> Task .* FAILED|FAILED|AssertionError|Exception|error:)" /tmp/test.log | tail -25 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+            cat /tmp/test.log > /tmp/build-failure.txt
+            exit "$code"
+          fi
+
       - name: Build debug APK
         run: |
           set +e

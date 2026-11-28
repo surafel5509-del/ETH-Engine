@@ -1,11 +1,13 @@
 package com.nexus.studio
 
 import android.app.Application
+import com.nexus.studio.data.CrashReporter
 
 class NexusApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        // Room database is initialised lazily by the repository; nothing to preheat.
-        // The app is fully offline: no analytics, no crash reporting, no network clients.
+        // Offline app: no analytics/crash SDK. Last-resort handler writes the stack trace
+        // to internal storage so the next launch can offer the user a shareable report.
+        CrashReporter.install(this)
     }
 }

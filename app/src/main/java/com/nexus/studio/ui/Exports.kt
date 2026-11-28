@@ -12,7 +12,7 @@ object Exports {
     private const val AUTHORITY = "com.nexus.studio.fileprovider"
 
     fun exportsDir(context: Context): File =
-        File(context.getExternalFilesDir(null), "exports").apply { mkdirs() }
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "exports").apply { mkdirs() }
 
     fun newExportFile(context: Context, baseName: String, extension: String): File {
         val safe = baseName.replace(Regex("[^A-Za-z0-9._-]+"), "_").ifBlank { "export" }

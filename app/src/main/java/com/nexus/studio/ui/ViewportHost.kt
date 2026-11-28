@@ -2,14 +2,29 @@ package com.nexus.studio.ui
 
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import nexus.core.math.Vec3
 import com.nexus.studio.render.ViewportRenderer
+import com.nexus.studio.ui.theme.NexusColors
 import nexus.core.scene.ActiveTool
 import com.nexus.studio.viewmodel.EditorMode
 import com.nexus.studio.viewmodel.EditorViewModel
@@ -25,8 +40,31 @@ fun ViewportHost(
     modifier: Modifier = Modifier,
     orbitSensitivity: Float = 1f
 ) {
+    // If GL initialisation fails on this GPU/driver, show a message instead of killing the app.
+    var glError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        var polls = 0
+        while (polls < 150) {   // stop after ~30s; GL either worked by then or will via try/catch logs
+            val e = renderer.initError
+            if (e != null) { glError = e; break }
+            delay(200); polls++
+        }
+    }
+
     SideEffect {
         renderer.pushSnapshot(vm.buildSnapshot())
+    }
+
+    val errorText = glError
+    if (errorText != null) {
+        Box(modifier = modifier.background(NexusColors.Background).padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("3D VIEWPORT UNAVAILABLE", color = NexusColors.Accent, fontSize = 14.sp)
+                Text(errorText, color = NexusColors.TextDim, fontSize = 12.sp)
+                Text("The rest of the studio (projects, settings, import/export of files) still works. Update your GPU driver, or try on a device with OpenGL ES 3.0 support.", color = NexusColors.TextFaint, fontSize = 11.sp)
+            }
+        }
+        return
     }
 
     Box(modifier = modifier) {

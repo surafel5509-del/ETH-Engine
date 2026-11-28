@@ -29,6 +29,22 @@ class ViewportRenderer : GLSurfaceView.Renderer {
     /** Set by the hosting view (GLSurfaceView::requestRender). Required for captures to run. */
     @Volatile var onRequestRender: (() -> Unit)? = null
 
+    /** Non-null when the GL context could not be initialised (shader compile, OOM, ...). */
+    @Volatile var initError: String? = null; private set
+
+    /** Invoked on the GL thread the first time initialisation fails. */
+    var onInitError: ((String) -> Unit)? = null
+    private var initErrorReported = false
+
+    private fun reportInitError(message: String, t: Throwable) {
+        initError = message
+        android.util.Log.e("ViewportRenderer", message, t)
+        if (!initErrorReported) {
+            initErrorReported = true
+            try { onInitError?.invoke("$message (${t.message})") } catch (_: Throwable) {}
+        }
+    }
+
     @Volatile private var snapshot: ViewportSnapshot? = null
     @Volatile private var captureRequest: CaptureRequest? = null
 
@@ -79,29 +95,38 @@ class ViewportRenderer : GLSurfaceView.Renderer {
     // ---------------------------------------------------------- surface lifecycle
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES30.glClearColor(0.082f, 0.094f, 0.118f, 1f)
-        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-        GLES30.glDepthFunc(GLES30.GL_LEQUAL)
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glCullFace(GLES30.GL_BACK)
+        try {
+            GLES30.glClearColor(0.082f, 0.094f, 0.118f, 1f)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
+            GLES30.glCullFace(GLES30.GL_BACK)
 
-        objectProgram = ShaderProgram(Shaders.OBJECT_VERTEX, Shaders.OBJECT_FRAGMENT)
-        shadowProgram = ShaderProgram(Shaders.SHADOW_VERTEX, Shaders.SHADOW_FRAGMENT)
-        unlitProgram = ShaderProgram(Shaders.UNLIT_VERTEX, Shaders.UNLIT_FRAGMENT)
-        particleProgram = ShaderProgram(Shaders.PARTICLE_VERTEX, Shaders.PARTICLE_FRAGMENT)
+            objectProgram = ShaderProgram(Shaders.OBJECT_VERTEX, Shaders.OBJECT_FRAGMENT)
+            shadowProgram = ShaderProgram(Shaders.SHADOW_VERTEX, Shaders.SHADOW_FRAGMENT)
+            unlitProgram = ShaderProgram(Shaders.UNLIT_VERTEX, Shaders.UNLIT_FRAGMENT)
+            particleProgram = ShaderProgram(Shaders.PARTICLE_VERTEX, Shaders.PARTICLE_FRAGMENT)
 
-        buildGrid()
-        buildAxes()
-        buildCircle()
-        buildCone()
-        buildShaft()
-        buildParticleVbo()
-        buildShadowFbo()
+            buildGrid()
+            buildAxes()
+            buildCircle()
+            buildCone()
+            buildShaft()
+            buildParticleVbo()
+            buildShadowFbo()
+        } catch (t: Throwable) {
+            // A GL initialisation failure must never kill the process (driver-dependent).
+            reportInitError("3D engine failed to start on this GPU/driver", t)
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
-        width = w.coerceAtLeast(1); height = h.coerceAtLeast(1)
-        GLES30.glViewport(0, 0, width, height)
+        try {
+            width = w.coerceAtLeast(1); height = h.coerceAtLeast(1)
+            GLES30.glViewport(0, 0, width, height)
+        } catch (t: Throwable) {
+            reportInitError("Viewport failed to resize GL surfaces", t)
+        }
     }
 
     // ---------------------------------------------------------- static geometry
@@ -278,6 +303,11 @@ class ViewportRenderer : GLSurfaceView.Renderer {
     // ---------------------------------------------------------- frame render
 
     override fun onDrawFrame(gl: GL10?) {
+        if (initError != null) {
+            val capture0 = captureRequest
+            if (capture0 != null) { capture0.latch.countDown(); captureRequest = null }
+            return   // keep the process alive; the host shows an error panel
+        }
         val snap = snapshot
         val capture = captureRequest
         if (snap == null) {
@@ -285,17 +315,23 @@ class ViewportRenderer : GLSurfaceView.Renderer {
             if (capture != null) { capture.latch.countDown(); captureRequest = null }
             return
         }
-        syncGpuBuffers(snap)
+        try {
+            syncGpuBuffers(snap)
 
-        if (capture != null) {
-            renderIntoCapture(snap, capture)
-            captureRequest = null
-            return
+            if (capture != null) {
+                renderIntoCapture(snap, capture)
+                captureRequest = null
+                return
+            }
+
+            GLES30.glViewport(0, 0, width, height)
+            val aspect = width.toFloat() / height.toFloat()
+            drawScene(snap, aspect, width, height, transparentBackground = false)
+        } catch (t: Throwable) {
+            // GL driver exceptions must not tear down the whole app.
+            android.util.Log.e("ViewportRenderer", "Draw frame failed", t)
+            if (capture != null) { capture.latch.countDown(); captureRequest = null }
         }
-
-        GLES30.glViewport(0, 0, width, height)
-        val aspect = width.toFloat() / height.toFloat()
-        drawScene(snap, aspect, width, height, transparentBackground = false)
     }
 
     private fun renderIntoCapture(snap: ViewportSnapshot, capture: CaptureRequest) {
