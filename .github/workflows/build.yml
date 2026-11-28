@@ -57,19 +57,17 @@ jobs:
           if [ "$code" -ne 0 ]; then
             WORK=$(mktemp -d)
             EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
+            CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
             (cd "$WORK"
              unzip -q -o "$EXT" classes.jar && mv classes.jar ext-classes.jar
-             echo "-- subpackage counts:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep -oE "material/icons/[a-z]+(/[a-z]+)?/" | sed 's#material/icons/##' | sort | uniq -c | sort -rn | head -12
-             echo "-- the missing icons anywhere:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep -E "/(Add|Search|MoreVert|Edit|Share|Delete|Settings|Info|KeyboardArrowRight|PlayArrow|Lock|VisibilityOff)Kt\.class" | sed 's#.*icons/##' | sort
-             echo "-- Icons from CORE jar (automirrored):"
-             CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
              unzip -q -o "$CORE" classes.jar && mv classes.jar core-classes.jar
-             unzip -l core-classes.jar | awk '{print $4}' | grep -E "/[A-Za-z0-9]+Kt\.class"
+             echo "LIST-EXT:"
+             unzip -l ext-classes.jar | awk '{print $4}' | grep -E "/(Add|Search|MoreVert|Edit|Share|Delete|Settings|Info|KeyboardArrowRight|PlayArrow|Lock|VisibilityOff|ContentCopy|Edit)Kt\.class"
+             echo "LIST-CORE:"
+             unzip -l core-classes.jar | awk '{print $4}' | grep Kt
             ) > /tmp/icondiag.log 2>&1
             i=0
-            fold -w 1100 /tmp/icondiag.log | head -14 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            fold -w 1100 /tmp/icondiag.log | head -13 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && { i=$((i+1)); echo "::error::diag[$i]=$line"; }
             done
             cat /tmp/build.log > /tmp/build-failure.txt
