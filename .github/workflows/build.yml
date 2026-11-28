@@ -55,27 +55,16 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "gradle exit code: $code"
           if [ "$code" -ne 0 ]; then
-            WORK=$(mktemp -d)
-            CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
-            EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
-            (cd "$WORK"
-             unzip -q -o "$CORE" classes.jar && mv classes.jar core-classes.jar
-             unzip -q -o "$EXT" classes.jar && mv classes.jar ext-classes.jar
-             echo "CORE-LISTING:"
-             unzip -l core-classes.jar | awk '{print $4}' | grep -v '^$' | grep -v Archive | grep -v Length
-             echo "CORE-Icons:"
-             javap -p -cp core-classes.jar androidx.compose.material.icons.Icons
-             echo "CORE-IconsFilled:"
-             javap -p -cp core-classes.jar 'androidx.compose.material.icons.Icons$Filled'
-             echo "EXT-first-20-filled:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep "filled/" | sort | head -20
-             echo "EXT-Add-search:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep -iE "filled/(Add|Search|Share|Delete|Settings|Edit|MoreVert|Info)" | head -20
-            ) > /tmp/icondiag.log 2>&1
-            i=0
-            fold -w 1100 /tmp/icondiag.log | head -18 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-              [ -n "$line" ] && { i=$((i+1)); echo "::error::diag[$i]=$line"; }
+            # Surface the Kotlin/kapt error lines as annotations (full log goes up as the build-log artifact)
+            grep -E "^(e:|w:.*error)" /tmp/build.log | tail -20 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              echo "::error::$line"
             done
+            # Fallback: plain annotations for generic compiler failures without e: prefixes
+            if ! grep -qE "^e:" /tmp/build.log; then
+              tail -15 /tmp/build.log | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+                [ -n "$line" ] && echo "::error::$line"
+              done
+            fi
             cat /tmp/build.log > /tmp/build-failure.txt
             exit "$code"
           fi
