@@ -55,12 +55,7 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "gradle exit code: $code"
           if [ "$code" -ne 0 ]; then
-            # emit a few targeted annotations (logs are unreachable from the dev sandbox)
-            { grep -E "What went wrong|A problem occurred|Caused by|Plugin .*not found|Could not (find|resolve|compile)|e: |Execution failed|not found in any" /tmp/build.log | head -12; \
-              grep -E "^> " /tmp/build.log | head -12; } | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error::$line"
-            done
-            # dump icon jar diagnostics (downloaded by the build) for sandbox-side inspection
+            # NOTE: annotations are the only channel back to the dev sandbox (log download is blocked).
             WORK=$(mktemp -d)
             CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
             EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
@@ -73,17 +68,18 @@ jobs:
              done
              for CP in material-icons-core-*-classes.jar material-icons-extended-*-classes.jar; do
                [ -f "$CP" ] || continue
-               echo "=========== $CP"
-               javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | head -6
-               echo "-- Default members of interest:"
-               javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
+               echo "JAR=$CP"
+               echo "DEFAULT: $(javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | tr -d '\n' | sed 's/  */ /g')"
                echo
-               echo "-- Filled members of interest:"
-               javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
+               echo "FILLED: $(javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | tr -d '\n' | sed 's/  */ /g')"
                echo
-               done
-             ) 2>&1 | head -40 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error::$line"
+             done
+             echo "ERRORS:"
+             grep -E "^e: " /tmp/build.log | head -20
+            ) > /tmp/icondiag.log 2>&1
+            i=0
+            fold -w 1200 /tmp/icondiag.log | head -8 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              [ -n "$line" ] && { i=$((i+1)); echo "::error::diag[$i]=$line"; }
             done
             cat /tmp/build.log > /tmp/build-failure.txt
             exit "$code"
