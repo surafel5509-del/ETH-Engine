@@ -59,15 +59,14 @@ jobs:
             EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
             (cd "$WORK"
              unzip -q -o "$EXT" classes.jar && mv classes.jar ext-classes.jar
-             echo "-- extended: Icons nested classes javap:"
-             javap -cp ext-classes.jar androidx.compose.material.icons.Icons 2>&1
-             echo "-- extended: Icons\$Filled javap:"
-             javap -cp ext-classes.jar 'androidx.compose.material.icons.Icons$Filled' 2>&1
-             echo "-- extended: grep used icons singletons:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep -oE "material/icons/[a-z]+/[A-Za-z0-9]+Kt\.class" | sed 's#material/icons/##; s#Kt.class##' | grep -E "^(filled/(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat|ZoomOutMap|SkipNext|SkipPrevious|KeyboardArrowLeft|KeyboardArrowRight|PlayArrow|Pause|Save|Undo|Redo|ViewInAr|Whatshot|Lock|LockOpen|Visibility|TouchApp|FastForward|FastRewind|Videocam|Image|VisibilityOff)|automirrored/filled/(ArrowBack|ArrowForward|ExitToApp|KeyboardArrowLeft))$" | sort | tr '\n' '|'
-             echo
-             echo "-- extended: class count in filled/ package:"
-             unzip -l ext-classes.jar | awk '{print $4}' | grep -cE "material/icons/filled/[A-Za-z0-9]+Kt\.class"
+             echo "-- subpackage counts:"
+             unzip -l ext-classes.jar | awk '{print $4}' | grep -oE "material/icons/[a-z]+(/[a-z]+)?/" | sed 's#material/icons/##' | sort | uniq -c | sort -rn | head -12
+             echo "-- the missing icons anywhere:"
+             unzip -l ext-classes.jar | awk '{print $4}' | grep -E "/(Add|Search|MoreVert|Edit|Share|Delete|Settings|Info|KeyboardArrowRight|PlayArrow|Lock|VisibilityOff)Kt\.class" | sed 's#.*icons/##' | sort
+             echo "-- Icons from CORE jar (automirrored):"
+             CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
+             unzip -q -o "$CORE" classes.jar && mv classes.jar core-classes.jar
+             unzip -l core-classes.jar | awk '{print $4}' | grep -E "/[A-Za-z0-9]+Kt\.class"
             ) > /tmp/icondiag.log 2>&1
             i=0
             fold -w 1100 /tmp/icondiag.log | head -14 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
