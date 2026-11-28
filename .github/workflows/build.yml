@@ -23,13 +23,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK (cmdline-tools + licenses)
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform 34 + build-tools
+      - name: Install Android platform 34 + build-tools (if missing)
+        shell: bash
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            for p in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_HOME/cmdline-tools/bin/sdkmanager" "$ANDROID_HOME/tools/bin/sdkmanager" "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; do
+              if [ -x "$p" ]; then SDKMANAGER="$p"; break; fi
+            done
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found on this runner; relying on preinstalled SDK"
+            exit 0
+          fi
+          echo "Using sdkmanager: $SDKMANAGER (root: ${ANDROID_HOME:-$ANDROID_SDK_ROOT})"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" || {
+            echo "WARNING: sdkmanager could not install platform 34; relying on runner defaults"
+            exit 0
+          }
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
