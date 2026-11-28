@@ -55,7 +55,10 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "gradle test exit code: $code"
           if [ "$code" -ne 0 ]; then
-            grep -E "(> Task .* FAILED|FAILED|AssertionError|Exception|error:)" /tmp/test.log | tail -25 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            grep -E "^(e:|E:)" /tmp/test.log | tail -15 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+            grep -E "(FAILED|AssertionError|> Task)" /tmp/test.log | tail -8 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && echo "::error::$line"
             done
             cat /tmp/test.log > /tmp/build-failure.txt
