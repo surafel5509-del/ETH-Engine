@@ -65,9 +65,9 @@ jobs:
             echo "-- Default icon count:"
             javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -c "ImageVector" || true
             echo "-- Default icon members of interest:"
-            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u
+            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)\b" | sort -u
             echo "-- Filled icon members of interest:"
-            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u
+            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)\b" | sort -u
           done > /tmp/icondiag.log 2>&1
           while IFS= read -r line; do echo "::error::$line"; done < /tmp/icondiag.log
           exit 1
