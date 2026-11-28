@@ -55,10 +55,24 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "gradle test exit code: $code"
           if [ "$code" -ne 0 ]; then
-            grep -E "^(e:|E:)" /tmp/test.log | tail -15 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            grep -E "^(e:|E:)" /tmp/test.log | tail -10 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && echo "::error::$line"
             done
-            grep -E "(Caused by|Exception|Error|AssertionError|at com\.nexus|No node|SemanticsNode|\.FAILED|> Task)" /tmp/test.log | tail -22 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            # Pull the real assertion/exception messages out of the JUnit XML reports
+            find app/build/test-results core/build/test-results -name 'TEST-*.xml' -print0 2>/dev/null | while IFS= read -r -d '' X; do
+              python3 - "$X" <<'PY'
+import sys, re, html
+data = open(sys.argv[1], encoding='utf-8', errors='ignore').read()
+for kind, msg in re.findall(r'<(failure|error)[^>]*message="([^"]*)"', data)[:8]:
+    msg = html.unescape(msg).replace('%', '%25').replace('\r', ' ').replace('\n', ' ⏎ ')[:900]
+    print(f'::error::{kind}: {msg}')
+stack = re.search(r'(<failure|<error)', data)
+if stack:
+    for f in re.findall(r'at [a-zA-Z_$][\w.$]*\([\w .:]+\)', data[stack.start():])[:5]:
+        print('::error::' + f.replace('%', '%25')[:300])
+PY
+            done
+            grep -E "(\.FAILED|What went wrong|Execution failed)" /tmp/test.log | tail -6 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && echo "::error::$line"
             done
             cat /tmp/test.log > /tmp/build-failure.txt
