@@ -1,7 +1,9 @@
 // NEXUS 3D Studio — pure-Kotlin engine core.
 // Zero Android dependencies so it compiles/tests on any JVM (CI, server, desktop).
 plugins {
-    kotlin("jvm") version "1.9.24"
+    // Version supplied by the root build script (apply false): avoids
+    // "already on the classpath with an unknown version" errors.
+    kotlin("jvm")
 }
 java {
     sourceCompatibility = JavaVersion.VERSION_17
