@@ -81,7 +81,7 @@ jobs:
                echo "-- Filled members of interest:"
                javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
                echo
-             )) 2>&1 | head -40 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+             ) 2>&1 | head -40 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && echo "::error::$line"
             done
             cat /tmp/build.log > /tmp/build-failure.txt
