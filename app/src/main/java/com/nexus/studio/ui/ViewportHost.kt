@@ -1,6 +1,5 @@
 package com.nexus.studio.ui
 
-import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,11 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import nexus.core.math.Vec3
+import com.nexus.studio.gl.GlViewportView
 import com.nexus.studio.render.ViewportRenderer
 import com.nexus.studio.ui.theme.NexusColors
 import nexus.core.scene.ActiveTool
@@ -71,11 +72,8 @@ fun ViewportHost(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
-                GLSurfaceView(context).apply {
-                    setEGLContextClientVersion(3)
-                    setRenderer(renderer)
-                    renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-                    renderer.onRequestRender = { requestRender() }
+                GlViewportView(context).apply {
+                    initRenderer(renderer)
                     setOnTouchListener { view, event ->
                         handleTouch(view.width, view.height, event, vm, orbitSensitivity)
                         true
@@ -84,9 +82,37 @@ fun ViewportHost(
             },
             update = { view ->
                 renderer.pushSnapshot(vm.buildSnapshot())
-                view.requestRender()
+                view.requestDraw()
             }
         )
+
+        // On-device GL diagnostics (toggle the "i" button in the tool rail).
+        if (vm.showStats) {
+            var tick by remember { mutableStateOf(0L) }
+            LaunchedEffect(Unit) {
+                while (vm.showStats) { delay(500); tick++ }
+            }
+            @Suppress("UNUSED_VARIABLE") val t = tick
+            Box(
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.TopStart)
+                    .background(Color(0xCC000000))
+                    .padding(6.dp)
+            ) {
+                Text(
+                    buildString {
+                        append("NEXUS GL viewport\n")
+                        append(renderer.glRendererInfo.ifEmpty { "gl info pending…" }).append('\n')
+                        append("frames ").append(renderer.framesRendered)
+                            .append("  draws ").append(renderer.drawCalls)
+                            .append("  ").append("%.1f".format(renderer.lastFrameMs)).append("ms\n")
+                        append(renderer.lastFrameError?.let { "last error: $it" } ?: "last frame: ok")
+                    },
+                    color = NexusColors.Accent,
+                    fontSize = 9.sp
+                )
+            }
+        }
     }
 }
 

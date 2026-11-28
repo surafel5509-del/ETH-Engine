@@ -2,7 +2,6 @@ package com.nexus.studio.render
 
 import android.graphics.Bitmap
 import android.opengl.GLES30
-import android.opengl.GLSurfaceView
 import com.nexus.studio.gl.Frustum
 import com.nexus.studio.gl.ShaderProgram
 import nexus.core.math.BoundingBox
@@ -14,17 +13,19 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * OpenGL ES 3.0 viewport renderer. All GL calls happen on the EGL thread.
- * State arrives via [pushSnapshot] (deep copy); GPU buffers rebuild only when an object's
- * geometryVersion changes. Transforms/selection/materials are pure uniforms.
+ * OpenGL ES 3.0 viewport renderer. All GL calls happen on the host's GL thread
+ * (see [GlViewportView]). State arrives via [pushSnapshot] (deep copy); GPU buffers
+ * rebuild only when an object's geometryVersion changes. Transforms/selection/materials
+ * are pure uniforms.
+ *
+ * Lifecycle (called by the host, never concurrently):
+ *   onSurfaceCreated() -> onSurfaceChanged(w, h) -> onDrawFrame()* -> done
  */
-class ViewportRenderer : GLSurfaceView.Renderer {
+class ViewportRenderer {
 
     /** Set by the hosting view (GLSurfaceView::requestRender). Required for captures to run. */
     @Volatile var onRequestRender: (() -> Unit)? = null
@@ -32,11 +33,20 @@ class ViewportRenderer : GLSurfaceView.Renderer {
     /** Non-null when the GL context could not be initialised (shader compile, OOM, ...). */
     @Volatile var initError: String? = null; private set
 
+    // --- on-screen diagnostics (shown when the user toggles viewport stats) ---
+    @Volatile var framesRendered: Long = 0; private set
+    @Volatile var drawCalls: Long = 0; private set
+    @Volatile var lastFrameError: String? = null; private set
+    @Volatile var glRendererInfo: String = ""; private set
+    @Volatile var lastFrameMs: Float = 0f; private set
+    private var frameDrawCalls = 0
+    private fun countDraw() { frameDrawCalls++ }
+
     /** Invoked on the GL thread the first time initialisation fails. */
     var onInitError: ((String) -> Unit)? = null
     private var initErrorReported = false
 
-    private fun reportInitError(message: String, t: Throwable) {
+    fun reportInitError(message: String, t: Throwable) {
         initError = message
         android.util.Log.e("ViewportRenderer", message, t)
         if (!initErrorReported) {
@@ -94,8 +104,12 @@ class ViewportRenderer : GLSurfaceView.Renderer {
 
     // ---------------------------------------------------------- surface lifecycle
 
-    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+    fun onSurfaceCreated() {
         try {
+            glRendererInfo = listOfNotNull(
+                GLES30.glGetString(GLES30.GL_RENDERER),
+                GLES30.glGetString(GLES30.GL_VERSION)
+            ).joinToString(" · ")
             GLES30.glClearColor(0.082f, 0.094f, 0.118f, 1f)
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             GLES30.glDepthFunc(GLES30.GL_LEQUAL)
@@ -120,7 +134,7 @@ class ViewportRenderer : GLSurfaceView.Renderer {
         }
     }
 
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+    fun onSurfaceChanged(w: Int, h: Int) {
         try {
             width = w.coerceAtLeast(1); height = h.coerceAtLeast(1)
             GLES30.glViewport(0, 0, width, height)
@@ -302,7 +316,7 @@ class ViewportRenderer : GLSurfaceView.Renderer {
 
     // ---------------------------------------------------------- frame render
 
-    override fun onDrawFrame(gl: GL10?) {
+    fun onDrawFrame() {
         if (initError != null) {
             val capture0 = captureRequest
             if (capture0 != null) { capture0.latch.countDown(); captureRequest = null }
@@ -312,25 +326,35 @@ class ViewportRenderer : GLSurfaceView.Renderer {
         val capture = captureRequest
         if (snap == null) {
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+            framesRendered++
             if (capture != null) { capture.latch.countDown(); captureRequest = null }
             return
         }
+        frameDrawCalls = 0
+        val t0 = System.nanoTime()
         try {
             syncGpuBuffers(snap)
 
             if (capture != null) {
                 renderIntoCapture(snap, capture)
                 captureRequest = null
+                framesRendered++
                 return
             }
 
             GLES30.glViewport(0, 0, width, height)
             val aspect = width.toFloat() / height.toFloat()
             drawScene(snap, aspect, width, height, transparentBackground = false)
+            lastFrameError = null
         } catch (t: Throwable) {
             // GL driver exceptions must not tear down the whole app.
+            lastFrameError = (t::class.simpleName ?: "Error") + ": " + (t.message ?: "unknown error")
             android.util.Log.e("ViewportRenderer", "Draw frame failed", t)
             if (capture != null) { capture.latch.countDown(); captureRequest = null }
+        } finally {
+            drawCalls += frameDrawCalls
+            framesRendered++
+            lastFrameMs = (System.nanoTime() - t0) / 1_000_000f
         }
     }
 
@@ -418,7 +442,7 @@ class ViewportRenderer : GLSurfaceView.Renderer {
                 if (!obj.visible) continue
                 shadowProgram!!.setMat4("uModel", obj.model.elements)
                 shadowProgram!!.setMat4("uLightSpace", lightSpace.elements)
-                gpuObjects[obj.id]?.drawDepthOnly()
+                gpuObjects[obj.id]?.let { countDraw(); it.drawDepthOnly() }
             }
             GLES30.glColorMask(true, true, true, true)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
@@ -492,6 +516,7 @@ class ViewportRenderer : GLSurfaceView.Renderer {
                 GLES30.glDisable(GLES30.GL_BLEND)
                 GLES30.glDepthMask(true)
             }
+            countDraw()
             if (snap.shadingMode == ShadingMode.WIREFRAME) {
                 // dark unlit base so wires read
                 drawUnlit(viewProj * obj.model, obj.model, Vec3(0.09f, 0.095f, 0.11f), 1f, mesh, triangles = true)
@@ -564,6 +589,7 @@ class ViewportRenderer : GLSurfaceView.Renderer {
         // Simpler: draw minor+axes with vertex colors packed in vec4 at stride 16
         // Draw grid as single color (alpha baked per-vertex ignored): use two passes? Keep single draw with color 0.28 gray.
         p.setVec4("uColor", 0.30f, 0.33f, 0.38f, 1f)
+        countDraw()
         GLES30.glDrawArrays(GLES30.GL_LINES, 0, gridLineCount)
 
         // axes
@@ -571,12 +597,15 @@ class ViewportRenderer : GLSurfaceView.Renderer {
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, 0)
         // draw each axis separately with its color (offset by 2 floats color)
         p.setVec4("uColor", 0.90f, 0.29f, 0.31f, 1f)
+        countDraw()
         GLES30.glDrawArrays(GLES30.GL_LINES, 0, 2)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, 48)
         p.setVec4("uColor", 0.24f, 0.86f, 0.59f, 1f)
+        countDraw()
         GLES30.glDrawArrays(GLES30.GL_LINES, 2, 2)
         GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, 96)
         p.setVec4("uColor", 0.25f, 0.56f, 0.88f, 1f)
+        countDraw()
         GLES30.glDrawArrays(GLES30.GL_LINES, 4, 2)
     }
 
@@ -617,6 +646,7 @@ class ViewportRenderer : GLSurfaceView.Renderer {
         GLES30.glEnableVertexAttribArray(0); GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 28, 0)
         GLES30.glEnableVertexAttribArray(1); GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 28, 12)
         GLES30.glEnableVertexAttribArray(2); GLES30.glVertexAttribPointer(2, 1, GLES30.GL_FLOAT, false, 28, 24)
+        countDraw()
         GLES30.glDrawArrays(GLES30.GL_POINTS, 0, total)
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glDepthMask(true)

@@ -5,9 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -164,16 +166,22 @@ fun EditorScreen(vm: EditorViewModel, onExit: () -> Unit) {
                     onToggleAddMenu = { addMenuOpen = !addMenuOpen },
                     onDismissAddMenu = { addMenuOpen = false }
                 )
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    ToolRail(vm = vm, panelOpen = panelOpen, onTogglePanel = { panelOpen = !panelOpen })
-                    ViewportHost(
-                        vm = vm,
-                        renderer = renderer,
-                        modifier = Modifier.weight(1f).fillMaxSize(),
-                        orbitSensitivity = orbitSens
-                    )
-                    if (panelOpen) {
-                        SidePanel(vm = vm, modifier = Modifier.width(268.dp))
+                // On compact (portrait-ish) windows the fixed 268dp panel would starve the
+                // viewport, so size it proportionally and always fill the row's height.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val compact = maxWidth < 560.dp
+                    val panelWidth = if (compact) maxWidth * 0.55f else 268.dp
+                    Row(Modifier.fillMaxSize()) {
+                        ToolRail(vm = vm, panelOpen = panelOpen, onTogglePanel = { panelOpen = !panelOpen })
+                        ViewportHost(
+                            vm = vm,
+                            renderer = renderer,
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                            orbitSensitivity = orbitSens
+                        )
+                        if (panelOpen) {
+                            SidePanel(vm = vm, modifier = Modifier.width(panelWidth).fillMaxHeight())
+                        }
                     }
                 }
                 StatusStrip(vm = vm)
