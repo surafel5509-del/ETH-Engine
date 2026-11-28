@@ -7,12 +7,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Launch smoke test: boots the real Application + MainActivity and composes the
  * browser screen under Robolectric. Fails if startup regresses (theme, Room,
  * DataStore, navigation, missing icon imports, ...).
  */
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 class StartupSmokeTest {
 
