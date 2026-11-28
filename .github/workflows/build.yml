@@ -48,43 +48,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Diagnose icon jars (temporary)
-        run: |
-          set +e
-          gradle :app:dependencies --configuration debugCompileClasspath --console=plain > /tmp/deps.log 2>&1
-          echo "::error::deps-exit=$?"
-          tail -8 /tmp/deps.log | while IFS= read -r l; do echo "::error::deps: $l"; done
-          echo "::error::icons-files-found:"
-          find ~/.gradle -iname "*material-icons*" \( -name "*.aar" -o -name "*.jar" \) 2>/dev/null | head -20 | while IFS= read -r l; do echo "::error::found: $l"; done
-          CORE=$(find ~/.gradle -name "material-icons-core-*.aar" 2>/dev/null | head -1)
-          EXT=$(find ~/.gradle -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
-          echo "::error::core=${CORE:-NOT_FOUND} ext=${EXT:-NOT_FOUND}"
-          WORK=$(mktemp -d)
-          [ -n "$CORE" ] && cp "$CORE" "$WORK/core.aar"
-          [ -n "$EXT" ] && cp "$EXT" "$WORK/ext.aar"
-          cd "$WORK" || exit 1
-          if [ -f core.aar ]; then unzip -q -o core.aar && mv classes.jar core-classes.jar; fi
-          if [ -f ext.aar ]; then unzip -q -o ext.aar && mv classes.jar ext-classes.jar; fi
-          {
-            echo "=========== jar listing"
-            ls -la "$WORK"
-            for TARGET in core-classes.jar ext-classes.jar; do
-              [ -f "$WORK/$TARGET" ] || { echo "=========== $TARGET MISSING"; continue; }
-              echo "=========== $TARGET"
-              CP="$WORK/$TARGET"
-              echo "-- Icons nested classes:"
-              javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | head -8
-              echo "-- Default members found (of interest):"
-              javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
-              echo
-              echo "-- Filled members found (of interest):"
-              javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
-              echo
-            done
-          } > /tmp/icondiag.log 2>&1
-          head -60 /tmp/icondiag.log | while IFS= read -r line; do [ -n "$line" ] && echo "::error::$line"; done
-          exit 1
-
       - name: Build debug APK
         run: |
           set +e
@@ -95,6 +58,30 @@ jobs:
             # emit a few targeted annotations (logs are unreachable from the dev sandbox)
             { grep -E "What went wrong|A problem occurred|Caused by|Plugin .*not found|Could not (find|resolve|compile)|e: |Execution failed|not found in any" /tmp/build.log | head -12; \
               grep -E "^> " /tmp/build.log | head -12; } | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+            # dump icon jar diagnostics (downloaded by the build) for sandbox-side inspection
+            WORK=$(mktemp -d)
+            CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
+            EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
+            echo "::error::icons-core=${CORE:-MISSING}"
+            echo "::error::icons-ext=${EXT:-MISSING}"
+            (cd "$WORK"
+             for J in "$CORE" "$EXT"; do
+               [ -n "$J" ] || continue
+               unzip -q -o "$J" classes.jar && mv classes.jar "$(basename "$J" .aar)-classes.jar"
+             done
+             for CP in material-icons-core-*-classes.jar material-icons-extended-*-classes.jar; do
+               [ -f "$CP" ] || continue
+               echo "=========== $CP"
+               javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | head -6
+               echo "-- Default members of interest:"
+               javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
+               echo
+               echo "-- Filled members of interest:"
+               javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
+               echo
+             )) 2>&1 | head -40 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && echo "::error::$line"
             done
             cat /tmp/build.log > /tmp/build-failure.txt
