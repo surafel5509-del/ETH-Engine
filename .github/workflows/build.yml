@@ -58,24 +58,23 @@ jobs:
             WORK=$(mktemp -d)
             CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" 2>/dev/null | head -1)
             EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
-            echo "::error::icons-core=${CORE:-MISSING}"
-            echo "::error::icons-ext=${EXT:-MISSING}"
             (cd "$WORK"
              for J in "$CORE" "$EXT"; do
-               [ -n "$J" ] || continue
                unzip -q -o "$J" classes.jar && mv classes.jar "$(basename "$J" .aar)-classes.jar"
              done
              for CP in material-icons-core-*-classes.jar material-icons-extended-*-classes.jar; do
                [ -f "$CP" ] || continue
                echo "JAR=$CP"
-               echo "-- icons-related top-level entries (first 25):"
-               unzip -l "$CP" | awk '{print $4}' | grep -oE "material/icons/[A-Za-z0-9_/]+\.class" | sed 's#material/icons/##' | sort | head -25
-               echo "-- fullscreen-like entries:"
-               unzip -l "$CP" | awk '{print $4}' | grep -iE "fullscreen|centerfocus|chevronleft|chevronright|fileupload|settings|Default\.class|Filled\.class" | head -15
-               echo "-- plain Icons class javap:"
-               javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | tr -d '\n'
+               echo "-- javap Icons:"
+               javap -p -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | tr -d '\n'
                echo
-             done) > /tmp/icondiag.log 2>&1
+               echo "-- javap IconsKt (first 40 lines):"
+               javap -p -cp "$CP" androidx.compose.material.icons.IconsKt 2>&1 | head -40
+             done
+             echo "-- extended grep for used icons:"
+             unzip -l material-icons-extended-*-classes.jar | awk '{print $4}' | grep -oE "filled/[A-Za-z0-9]+Kt\.class" | sed 's#filled/##; s#Kt.class##' | grep -E "^(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat|ZoomOutMap|SkipNext|SkipPrevious|KeyboardArrowLeft|KeyboardArrowRight|PlayArrow|Pause|Save|Undo|Redo|ViewInAr|Whatshot|Lock|LockOpen|Visibility|TouchApp|FastForward|FastRewind|Videocam|Image|VisibilityOff)$" | sort | tr '\n' ' '
+             echo
+            ) > /tmp/icondiag.log 2>&1
             i=0
             fold -w 1100 /tmp/icondiag.log | head -14 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               [ -n "$line" ] && { i=$((i+1)); echo "::error::diag[$i]=$line"; }
