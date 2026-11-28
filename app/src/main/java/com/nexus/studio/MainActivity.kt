@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.provides
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexus.studio.ui.AppNavigation
 import com.nexus.studio.ui.theme.NexusAppTheme
