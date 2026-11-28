@@ -55,14 +55,23 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "gradle exit code: $code"
           if [ "$code" -ne 0 ]; then
-            # one multi-line annotation with the failure block (logs can't be downloaded from here)
-            BLOCK=$(tail -n 130 /tmp/build.log | sed 's/%/%25/g; s/\r//g' | awk '{ if (NR > 1) printf "%0A"; printf "%s", $0 }')
-            echo "::error::$BLOCK"
-            grep -E "^e: " /tmp/build.log | head -25 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-              echo "::error::$line"
+            # emit a few targeted annotations (logs are unreachable from the dev sandbox)
+            { grep -E "What went wrong|A problem occurred|Caused by|Plugin .*not found|Could not (find|resolve|compile)|e: |Execution failed|not found in any" /tmp/build.log | head -12; \
+              grep -E "^> " /tmp/build.log | head -12; } | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
             done
+            cat /tmp/build.log > /tmp/build-failure.txt
             exit "$code"
           fi
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build-failure.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
