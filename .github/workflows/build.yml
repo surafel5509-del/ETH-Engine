@@ -50,26 +50,35 @@ jobs:
 
       - name: Diagnose icon jars (temporary)
         run: |
-          gradle :app:dependencies --configuration debugCompileClasspath --console=plain > /tmp/deps.log 2>&1 || true
-          CORE=$(find ~/.gradle/caches -name "material-icons-core-*.aar" | head -1)
-          EXT=$(find ~/.gradle/caches -name "material-icons-extended-*.aar" | head -1)
-          echo "core=$CORE"; echo "ext=$EXT"
-          WORK=$(mktemp -d); cp "$CORE" "$WORK/core.aar"; cp "$EXT" "$WORK/ext.aar" 2>/dev/null || true
-          cd "$WORK" && unzip -q -o core.aar && mv classes.jar core-classes.jar
-          [ -f ext.aar ] && unzip -q -o ext.aar && mv classes.jar ext-classes.jar
-          for TARGET in "core-classes.jar" "ext-classes.jar"; do
-            echo "=========== $TARGET"
-            CP="$WORK/$TARGET"
-            echo "-- Icons nested classes:"
-            javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | head -10
-            echo "-- Default icon count:"
-            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -c "ImageVector" || true
-            echo "-- Default icon members of interest:"
-            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)\b" | sort -u
-            echo "-- Filled icon members of interest:"
-            javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)\b" | sort -u
-          done > /tmp/icondiag.log 2>&1
-          while IFS= read -r line; do echo "::error::$line"; done < /tmp/icondiag.log
+          set +e
+          gradle :app:dependencies --configuration debugCompileClasspath --console=plain > /tmp/deps.log 2>&1
+          CORE=$(find ~/.gradle/caches/modules-2 -name "material-icons-core-*.aar" 2>/dev/null | head -1)
+          EXT=$(find ~/.gradle/caches/modules-2 -name "material-icons-extended-*.aar" 2>/dev/null | head -1)
+          echo "::error::core=${CORE:-NOT_FOUND} ext=${EXT:-NOT_FOUND}"
+          WORK=$(mktemp -d)
+          [ -n "$CORE" ] && cp "$CORE" "$WORK/core.aar"
+          [ -n "$EXT" ] && cp "$EXT" "$WORK/ext.aar"
+          cd "$WORK" || exit 1
+          if [ -f core.aar ]; then unzip -q -o core.aar && mv classes.jar core-classes.jar; fi
+          if [ -f ext.aar ]; then unzip -q -o ext.aar && mv classes.jar ext-classes.jar; fi
+          {
+            echo "=========== jar listing"
+            ls -la "$WORK"
+            for TARGET in core-classes.jar ext-classes.jar; do
+              [ -f "$WORK/$TARGET" ] || { echo "=========== $TARGET MISSING"; continue; }
+              echo "=========== $TARGET"
+              CP="$WORK/$TARGET"
+              echo "-- Icons nested classes:"
+              javap -cp "$CP" androidx.compose.material.icons.Icons 2>&1 | head -8
+              echo "-- Default members found (of interest):"
+              javap -cp "$CP" 'androidx.compose.material.icons.Icons$Default' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
+              echo
+              echo "-- Filled members found (of interest):"
+              javap -cp "$CP" 'androidx.compose.material.icons.Icons$Filled' 2>&1 | grep -oE "(Add|Search|MoreVert|Edit|ContentCopy|Share|Delete|Fullscreen|CenterFocusStrong|ChevronLeft|ChevronRight|FileUpload|Settings|OpenWith|CameraAlt|GridView|Info|LightMode|Repeat)" | sort -u | tr '\n' ' '
+              echo
+            done
+          } > /tmp/icondiag.log 2>&1
+          head -60 /tmp/icondiag.log | while IFS= read -r line; do [ -n "$line" ] && echo "::error::$line"; done
           exit 1
 
       - name: Build debug APK
