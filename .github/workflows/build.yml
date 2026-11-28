@@ -56,7 +56,7 @@ jobs:
           echo "gradle exit code: $code"
           if [ "$code" -ne 0 ]; then
             # one multi-line annotation with the failure block (logs can't be downloaded from here)
-            BLOCK=$(awk '/FAILURE|What went wrong|Caused by|Plugin|not found|problem occurred/{found=1} found' /tmp/build.log | head -45 | sed 's/%/%25/g; s/\r//g' | awk '{ if (NR > 1) printf "%0A"; printf "%s", $0 }')
+            BLOCK=$(tail -n 130 /tmp/build.log | sed 's/%/%25/g; s/\r//g' | awk '{ if (NR > 1) printf "%0A"; printf "%s", $0 }')
             echo "::error::$BLOCK"
             grep -E "^e: " /tmp/build.log | head -25 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
               echo "::error::$line"
