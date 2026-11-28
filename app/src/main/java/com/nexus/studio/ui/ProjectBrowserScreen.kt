@@ -26,6 +26,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -124,10 +127,10 @@ fun ProjectBrowserScreen(
                 Text("3D STUDIO", color = NexusColors.TextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
             }
             IconButton(onClick = { importLauncher.launch("*/*") }) {
-                Icon(androidx.compose.material.icons.Icons.Default.FileUpload, contentDescription = "Import .nexus3d", tint = NexusColors.Text)
+                Icon(Icons.Filled.FileUpload, contentDescription = "Import .nexus3d", tint = NexusColors.Text)
             }
             IconButton(onClick = onOpenSettings) {
-                Icon(androidx.compose.material.icons.Icons.Default.Settings, contentDescription = "Settings", tint = NexusColors.Text)
+                Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = NexusColors.Text)
             }
         }
 

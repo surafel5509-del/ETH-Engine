@@ -98,13 +98,13 @@ fun ToolRail(vm: EditorViewModel, panelOpen: Boolean, onTogglePanel: () -> Unit)
         RailChipButton(VIEW_LABEL.getValue(vm.viewPreset)) { vm.applyViewPreset(nextView) }
 
         // frame / focus / scene-camera
-        RailButton(androidx.compose.material.icons.Icons.Default.Fullscreen, "Frame all", false) { vm.frameAll() }
-        RailButton(androidx.compose.material.icons.Icons.Default.CenterFocusStrong, "Focus selected", false) { vm.focusSelected() }
+        RailButton(Icons.Filled.Fullscreen, "Frame all", false) { vm.frameAll() }
+        RailButton(Icons.Filled.CenterFocusStrong, "Focus selected", false) { vm.focusSelected() }
         RailButton(Icons.Default.CameraAlt, "Scene camera view", vm.cameraViewActive) { vm.toggleCameraView() }
 
         HorizontalDivider(Modifier.width(32.dp).padding(vertical = 4.dp), color = NexusColors.Grid)
         RailButton(
-            icon = if (panelOpen) androidx.compose.material.icons.Icons.Default.ChevronLeft else androidx.compose.material.icons.Icons.Default.ChevronRight,
+            icon = if (panelOpen) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,
             contentDescription = if (panelOpen) "Hide panel" else "Show panel",
             active = false,
             onClick = onTogglePanel
